@@ -1,0 +1,53 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android scaffolding and add our files
+        run: |
+          flutter create --org dev.minimal --project-name minimal_phone --platforms android,linux build_app
+          cp -r lib pubspec.yaml analysis_options.yaml build_app/
+          cp android/app/src/main/AndroidManifest.xml build_app/android/app/src/main/
+          cp android/app/src/main/kotlin/dev/minimal/minimal_phone/MainActivity.kt \
+             build_app/android/app/src/main/kotlin/dev/minimal/minimal_phone/
+
+      - name: Build release APK
+        working-directory: build_app
+        run: |
+          flutter pub get
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk ../minimal.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minimal-apk
+          path: minimal.apk
+
+      - name: Publish as a GitHub release (easy download from the phone)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Minimal build ${{ github.run_number }}
+          files: minimal.apk
+          make_latest: true
